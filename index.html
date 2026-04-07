@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Wordle Taiwan Edition</title>
+    <style>
+        :root {
+            --green: #6aaa64; --yellow: #c9b458; --grey: #787c7e;
+            --black: #121213; --border: #3a3a3c; --text: #ffffff;
+        }
+        body {
+            background-color: var(--black); color: var(--text);
+            font-family: 'Segoe UI', sans-serif; margin: 0;
+            display: flex; flex-direction: column; align-items: center; height: 100vh;
+        }
+        header { width: 100%; border-bottom: 1px solid var(--border); text-align: center; padding: 10px 0; font-size: 24px; font-weight: bold; }
+        
+        /* 遊戲網格 */
+        #grid {
+            display: grid; grid-template-rows: repeat(6, 1fr); grid-gap: 5px;
+            padding: 10px; width: 330px; height: 400px; margin-top: 20px;
+        }
+        .row { display: grid; grid-template-columns: repeat(5, 1fr); grid-gap: 5px; }
+        .tile {
+            width: 60px; height: 60px; border: 2px solid var(--border);
+            display: flex; justify-content: center; align-items: center;
+            font-size: 2rem; font-weight: bold; text-transform: uppercase;
+            transition: transform 0.3s;
+        }
+        .tile.active { border-color: #565758; }
+        .tile.correct { background-color: var(--green); border: none; }
+        .tile.present { background-color: var(--yellow); border: none; }
+        .tile.absent { background-color: var(--grey); border: none; }
+
+        /* 虛擬鍵盤 */
+        #keyboard { margin-top: auto; padding: 10px; width: 100%; max-width: 500px; }
+        .kb-row { display: flex; justify-content: center; margin-bottom: 8px; touch-action: manipulation; }
+        .key {
+            background-color: #818384; border: 0; border-radius: 4px;
+            margin: 0 3px; padding: 0; height: 58px; flex: 1;
+            color: white; font-weight: bold; cursor: pointer; text-transform: uppercase;
+        }
+        .key.wide { flex: 1.5; }
+        
+        /* 動畫 */
+        @keyframes flip {
+            0% { transform: rotateX(0); }
+            50% { transform: rotateX(90deg); }
+            100% { transform: rotateX(0); }
+        }
+        .flip { animation: flip 0.5s ease-in; }
+    </style>
+</head>
+<body>
+
+<header>WORDLE TAIWAN</header>
+
+<div id="grid"></div>
+
+<div id="keyboard">
+    <div class="kb-row" id="row1"></div>
+    <div class="kb-row" id="row2"></div>
+    <div class="kb-row" id="row3"></div>
+</div>
+
+<script>
+    // 遊戲資料設定
+    const WORDS = ["TAIPEI", "BRAVO", "GHOST", "SWING", "LEVEL"]; // 你可以隨意增加
+    let targetWord = WORDS[Math.floor(Math.random() * WORDS.length)].toUpperCase();
+    let currentGuess = "";
+    let guesses = [];
+    const MAX_GUESSES = 6;
+
+    // 初始化網格
+    const grid = document.getElementById('grid');
+    for (let i = 0; i < MAX_GUESSES; i++) {
+        const row = document.createElement('div');
+        row.className = 'row';
+        for (let j = 0; j < 5; j++) {
+            const tile = document.createElement('div');
+            tile.className = 'tile';
+            tile.id = `tile-${i}-${j}`;
+            row.appendChild(tile);
+        }
+        grid.appendChild(row);
+    }
+
+    // 初始化鍵盤
+    const keys = [
+        ['Q','W','E','R','T','Y','U','I','O','P'],
+        ['A','S','D','F','G','H','J','K','L'],
+        ['ENTER', 'Z','X','C','V','B','N','M', 'DEL']
+    ];
+
+    keys.forEach((row, i) => {
+        const rowEl = document.getElementById(`row${i+1}`);
+        row.forEach(key => {
+            const btn = document.createElement('button');
+            btn.innerText = key;
+            btn.className = 'key' + (key.length > 1 ? ' wide' : '');
+            btn.onclick = () => handleInput(key);
+            rowEl.appendChild(btn);
+        });
+    });
+
+    function handleInput(key) {
+        if (guesses.length >= MAX_GUESSES) return;
+
+        if (key === 'ENTER') {
+            if (currentGuess.length === 5) submitGuess();
+        } else if (key === 'DEL') {
+            currentGuess = currentGuess.slice(0, -1);
+        } else if (currentGuess.length < 5 && /^[A-Z]$/.test(key)) {
+            currentGuess += key;
+        }
+        updateGrid();
+    }
+
+    function updateGrid() {
+        let rowIdx = guesses.length;
+        for (let i = 0; i < 5; i++) {
+            const tile = document.getElementById(`tile-${rowIdx}-${i}`);
+            tile.innerText = currentGuess[i] || "";
+            tile.className = 'tile' + (currentGuess[i] ? ' active' : '');
+        }
+    }
+
+    function submitGuess() {
+        const rowIdx = guesses.length;
+        const guessArray = currentGuess.split('');
+        const targetArray = targetWord.split('');
+        const results = Array(5).fill('absent');
+
+        // 第一遍：找 Correct (綠色)
+        guessArray.forEach((char, i) => {
+            if (char === targetArray[i]) {
+                results[i] = 'correct';
+                targetArray[i] = null; // 標記已用過
+            }
+        });
+
+        // 第二遍：找 Present (黃色)
+        guessArray.forEach((char, i) => {
+            if (results[i] !== 'correct' && targetArray.includes(char)) {
+                results[i] = 'present';
+                targetArray[targetArray.indexOf(char)] = null;
+            }
+        });
+
+        // 更新 UI 與動畫
+        results.forEach((res, i) => {
+            const tile = document.getElementById(`tile-${rowIdx}-${i}`);
+            setTimeout(() => {
+                tile.classList.add('flip');
+                tile.classList.add(res);
+            }, i * 100);
+        });
+
+        if (currentGuess === targetWord) {
+            setTimeout(() => alert("🎉 AMAZING!"), 800);
+        } else if (guesses.length === 5) {
+            setTimeout(() => alert("GAME OVER. Word was: " + targetWord), 800);
+        }
+
+        guesses.push(currentGuess);
+        currentGuess = "";
+    }
+
+    // 支援實體鍵盤
+    window.addEventListener('keydown', (e) => {
+        let key = e.key.toUpperCase();
+        if (key === 'BACKSPACE') key = 'DEL';
+        handleInput(key);
+    });
+</script>
+
+</body>
+</html>
